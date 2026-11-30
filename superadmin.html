@@ -11,6 +11,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-functions-compat.js"></script>
 <style>
 :root{
   --bg:#070b14;
@@ -250,6 +251,7 @@ select.form-input{cursor:pointer;appearance:none;background-image:url("data:imag
   <div class="nav-item" onclick="switchTab('tasks',this)" title="Tasks"><i class="fa-solid fa-list-check"></i></div>
   <div class="nav-item" onclick="switchTab('keys',this)" title="Keys"><i class="fa-solid fa-key"></i><span class="badge" id="keyBadge">0</span></div>
   <div class="nav-item" onclick="switchTab('redirects',this)" title="Redirects"><i class="fa-solid fa-route"></i></div>
+  <div class="nav-item" onclick="switchTab('notify',this)" title="Notifications"><i class="fa-solid fa-bell"></i></div>
   <div class="nav-bottom">
     <div class="logout-btn" onclick="doLogout()" title="Logout"><i class="fa-solid fa-right-from-bracket"></i></div>
   </div>
@@ -840,6 +842,60 @@ select.form-input{cursor:pointer;appearance:none;background-image:url("data:imag
     <div class="form-group" style="margin-bottom:0;">
       <label class="form-label">WhatsApp Handle</label>
       <input type="text" id="whatsappHandle" class="form-input" placeholder="+233 24 123 4567 or wa.me link">
+    </div>
+  </div>
+</div>
+
+<!-- NOTIFY TAB -->
+<div class="tab-panel" id="tab-notify">
+  <div class="content-header">
+    <div class="header-left">
+      <div>
+        <div class="header-title">Notifications</div>
+        <div class="header-sub">Send a push notification to every app user</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-header">
+      <div class="panel-icon purple"><i class="fa-solid fa-bell"></i></div>
+      <div><div class="panel-title">New notification</div><div class="panel-sub">Goes to everyone who has the Android app installed</div></div>
+    </div>
+
+    <div class="form-group">
+      <label class="form-label">Title</label>
+      <input type="text" id="notifTitle" class="form-input" maxlength="65" placeholder="New tasks available">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Message <span id="notifCount" style="float:right;font-weight:500;">0/240</span></label>
+      <textarea id="notifBody" class="form-input" maxlength="240" placeholder="Open the app to complete today's tasks and earn."></textarea>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Page to open on tap (optional)</label>
+      <input type="url" id="notifUrl" class="form-input" placeholder="https://yourwebsite.com/dashboard.html">
+    </div>
+
+    <div style="background:var(--surface2);border:1px solid var(--border);border-radius:14px;padding:14px 16px;display:flex;gap:12px;align-items:flex-start;margin-bottom:16px;">
+      <div style="width:34px;height:34px;border-radius:10px;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;flex-shrink:0;">G</div>
+      <div style="min-width:0;">
+        <div id="notifPrevTitle" style="font-size:13px;font-weight:700;color:var(--text);word-break:break-word;">Title</div>
+        <div id="notifPrevBody" style="font-size:12px;color:var(--text2);margin-top:2px;word-break:break-word;">Your message appears here</div>
+      </div>
+    </div>
+
+    <button class="save-btn" id="notifSendBtn" style="margin-bottom:0;" onclick="sendBroadcast()">
+      <i class="fa-solid fa-paper-plane"></i> <span id="notifSendText">Send to all users</span>
+    </button>
+  </div>
+
+  <div class="panel">
+    <div class="panel-header">
+      <div class="panel-icon blue"><i class="fa-solid fa-clock-rotate-left"></i></div>
+      <div><div class="panel-title">Sent this session</div><div class="panel-sub">Clears when you reload the page</div></div>
+    </div>
+    <div class="history-list" id="notifHistory">
+      <div style="text-align:center;padding:20px;color:var(--text3);font-size:13px;">Nothing sent yet</div>
     </div>
   </div>
 </div>
@@ -1965,6 +2021,71 @@ function previewLoginVideo(i){
       <span style="color:var(--text);font-weight:600;text-align:right;word-break:break-word;">${lvEsc(val)}</span>
     </div>`).join('');
   document.getElementById('uploadDetailOverlay').style.display='flex';
+}
+
+// ========== NOTIFICATIONS (broadcast to all app users) ==========
+const notifSent=[];
+function notifEsc(v){return String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+
+function notifRefresh(){
+  const t=document.getElementById('notifTitle').value.trim();
+  const b=document.getElementById('notifBody').value.trim();
+  document.getElementById('notifPrevTitle').textContent=t||'Title';
+  document.getElementById('notifPrevBody').textContent=b||'Your message appears here';
+  document.getElementById('notifCount').textContent=document.getElementById('notifBody').value.length+'/240';
+}
+['notifTitle','notifBody'].forEach(id=>document.getElementById(id).addEventListener('input',notifRefresh));
+
+function renderNotifHistory(){
+  const el=document.getElementById('notifHistory');
+  if(!notifSent.length){el.innerHTML='<div style="text-align:center;padding:20px;color:var(--text3);font-size:13px;">Nothing sent yet</div>';return;}
+  el.innerHTML=notifSent.map(n=>`
+    <div style="padding:12px 0;border-bottom:1px solid var(--border);">
+      <div style="display:flex;justify-content:space-between;gap:10px;">
+        <span style="font-size:13px;font-weight:700;color:var(--text);">${notifEsc(n.title)}</span>
+        <span style="font-size:11px;color:var(--text3);white-space:nowrap;">${notifEsc(n.time)}</span>
+      </div>
+      <div style="font-size:12px;color:var(--text2);margin-top:2px;">${notifEsc(n.body)}</div>
+    </div>`).join('');
+}
+
+async function sendBroadcast(){
+  const title=document.getElementById('notifTitle').value.trim();
+  const body=document.getElementById('notifBody').value.trim();
+  const url=document.getElementById('notifUrl').value.trim();
+  if(!title){showToast('Enter a title','error');return;}
+  if(!body){showToast('Enter a message','error');return;}
+  if(url&&!/^https:\/\//i.test(url)){showToast('Link must start with https://','error');return;}
+
+  const c=await Swal.fire({
+    title:'Send to ALL users?',
+    html:'<div style="text-align:left;font-size:14px;"><b>'+notifEsc(title)+'</b><br><span style="opacity:.8">'+notifEsc(body)+'</span></div>',
+    icon:'warning',showCancelButton:true,confirmButtonColor:'#00d4aa',cancelButtonColor:'#576574',
+    confirmButtonText:'Send now',background:'#0f1623',color:'#c8d6e5'
+  });
+  if(!c.isConfirmed)return;
+
+  const btn=document.getElementById('notifSendBtn');
+  const txt=document.getElementById('notifSendText');
+  btn.disabled=true;txt.textContent='Sending...';
+  try{
+    const send=firebase.app().functions('us-central1').httpsCallable('sendBroadcast');
+    await send({title,body,url});
+    notifSent.unshift({title,body,time:new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})});
+    renderNotifHistory();
+    document.getElementById('notifTitle').value='';
+    document.getElementById('notifBody').value='';
+    document.getElementById('notifUrl').value='';
+    notifRefresh();
+    showToast('Notification sent to all users');
+  }catch(e){
+    let msg=e.message||'Send failed';
+    if(e.code==='functions/permission-denied')msg='This account is not allowed to send notifications';
+    else if(e.code==='functions/not-found')msg='sendBroadcast is not deployed yet';
+    showToast(msg,'error');
+  }finally{
+    btn.disabled=false;txt.textContent='Send to all users';
+  }
 }
 
 function showToast(msg,type){
