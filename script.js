@@ -1267,3 +1267,22 @@ document.addEventListener('keydown', function (e) {
     closeCustomerCareModal();
   }
 });
+
+// website register for device
+function registerDevice(tries = 0) {
+  if (!window.GhanaCashApp) return;                 // not inside the app
+  const token = GhanaCashApp.getFcmToken();
+  if (!token) {                                     // token not ready yet
+    if (tries < 10) setTimeout(() => registerDevice(tries + 1), 2000);
+    return;
+  }
+  if (localStorage.getItem('fcm_sent') === token) return;
+
+  fetch('/api/devices', {
+    method: 'POST',
+    credentials: 'include',                         // sends the login session
+    headers: { 'Content-Type': 'application/json' /* + your CSRF header if needed */ },
+    body: JSON.stringify({ token, platform: 'android' })
+  }).then(r => { if (r.ok) localStorage.setItem('fcm_sent', token); });
+}
+registerDevice();
