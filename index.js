@@ -15,7 +15,7 @@ const ADMIN_EMAILS = [
 ];
 
 // 2) Notification taps may only open pages on your own site.
-const SITE_HOST = "https://ghanacash-miner.netlify.app"; // <-- change (no https://, no www.)
+const SITE_HOST = "ghanacash-miner.netlify.app"; // <-- change (no https://, no www.)
 
 const CHANNEL_ID = "ghanacash_default"; // must match the channel created in the Android app
 
