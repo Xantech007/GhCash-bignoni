@@ -11,11 +11,11 @@ admin.initializeApp();
 
 // 1) Only these Firebase Auth accounts may send notifications.
 const ADMIN_EMAILS = [
-  "YOUR-ADMIN-EMAIL@example.com", // <-- change to the email you log in to the admin panel with
+  "admin@ghanacash-miner.netlify.app", // <-- change to the email you log in to the admin panel with
 ];
 
 // 2) Notification taps may only open pages on your own site.
-const SITE_HOST = "yourwebsite.com"; // <-- change (no https://, no www.)
+const SITE_HOST = "https://ghanacash-miner.netlify.app"; // <-- change (no https://, no www.)
 
 const CHANNEL_ID = "ghanacash_default"; // must match the channel created in the Android app
 
