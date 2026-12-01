@@ -954,7 +954,7 @@ function dismissDownloadPrompt() {
   if (banner) banner.classList.remove("show");
 }
 
-const APK_URL = "https://raw.githubusercontent.com/Xantech007/GhCash-bignoni/main/ghanaCash.apk";
+const APK_URL = "https://raw.githubusercontent.com/Xantech007/GhCash-bignoni/main/ghanacash.apk";
 
 function downloadAppAPK() {
   showToast("Downloading APK...");
