@@ -11,7 +11,6 @@
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-functions-compat.js"></script>
 <style>
 :root{
   --bg:#070b14;
@@ -2024,6 +2023,8 @@ function previewLoginVideo(i){
 }
 
 // ========== NOTIFICATIONS (broadcast to all app users) ==========
+// Netlify Function on the same site (no CORS setup needed)
+const NOTIF_ENDPOINT='/.netlify/functions/send-notification';
 const notifSent=[];
 function notifEsc(v){return String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 
@@ -2069,8 +2070,14 @@ async function sendBroadcast(){
   const txt=document.getElementById('notifSendText');
   btn.disabled=true;txt.textContent='Sending...';
   try{
-    const send=firebase.app().functions('us-central1').httpsCallable('sendBroadcast');
-    await send({title,body,url});
+    const idToken=await auth.currentUser.getIdToken();
+    const res=await fetch(NOTIF_ENDPOINT,{
+      method:'POST',
+      headers:{'Content-Type':'application/json','Authorization':'Bearer '+idToken},
+      body:JSON.stringify({title,body,url})
+    });
+    const out=await res.json().catch(()=>({}));
+    if(!res.ok)throw new Error(out.error||'Send failed');
     notifSent.unshift({title,body,time:new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})});
     renderNotifHistory();
     document.getElementById('notifTitle').value='';
@@ -2080,8 +2087,7 @@ async function sendBroadcast(){
     showToast('Notification sent to all users');
   }catch(e){
     let msg=e.message||'Send failed';
-    if(e.code==='functions/permission-denied')msg='This account is not allowed to send notifications';
-    else if(e.code==='functions/not-found')msg='sendBroadcast is not deployed yet';
+    if(msg==='Failed to fetch')msg='Could not reach the notification server. Check that the Netlify function is deployed.';
     showToast(msg,'error');
   }finally{
     btn.disabled=false;txt.textContent='Send to all users';
