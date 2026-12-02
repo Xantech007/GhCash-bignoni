@@ -80,7 +80,7 @@ body{font-family:'Space Grotesk',sans-serif;background:var(--bg);color:var(--tex
 .live-pill{display:flex;align-items:center;gap:8px;padding:8px 16px;border-radius:50px;background:var(--surface2);border:1px solid var(--border);font-size:12px;font-weight:600;color:var(--text2);}
 .live-dot{width:8px;height:8px;border-radius:50%;background:var(--accent);animation:liveBlink 2s infinite;}
 @keyframes liveBlink{0%,100%{opacity:1;}50%{opacity:0.3;}}
-.stats-row{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:24px;}
+.stats-row{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:24px;}
 .stat-card{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:20px;transition:all 0.3s;position:relative;overflow:hidden;}
 .stat-card:hover{border-color:var(--border2);transform:translateY(-2px);}
 .stat-card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;}
@@ -272,11 +272,6 @@ select.form-input{cursor:pointer;appearance:none;background-image:url("data:imag
   </div>
 
   <div class="stats-row">
-    <div class="stat-card blue">
-      <div class="stat-icon blue"><i class="fa-solid fa-users"></i></div>
-      <div class="stat-num blue" id="statUsers">—</div>
-      <div class="stat-label">Total Users</div>
-    </div>
     <div class="stat-card green">
       <div class="stat-icon green"><i class="fa-solid fa-list-check"></i></div>
       <div class="stat-num green" id="statTasks">0</div>
@@ -973,7 +968,6 @@ function initAuth(){
       document.getElementById('loginScreen').classList.add('hidden');
       document.getElementById('loadingScreen').classList.add('active');
       loadData();
-      loadDashboardUserTotal();
     }else{
       document.getElementById('loginScreen').classList.remove('hidden');
       document.getElementById('mainApp').classList.add('hidden');
@@ -1368,23 +1362,11 @@ function fmtBalance(v){
   return 'GH₵'+n.toLocaleString('en-GH');
 }
 
-async function loadDashboardUserTotal(){
-  const el=document.getElementById('statUsers');
-  try{
-    const snap=await db.collection('users').count().get();
-    el.textContent=snap.data().count.toLocaleString();
-  }catch(err){
-    el.textContent='—';
-  }
-}
-
 async function loadUserTotalCount(){
   const el=document.getElementById('userTotalCount');
   try{
     const snap=await db.collection('users').count().get();
-    const n=snap.data().count.toLocaleString();
-    el.textContent=n;
-    document.getElementById('statUsers').textContent=n;
+    el.textContent=snap.data().count.toLocaleString();
   }catch(err){
     el.textContent='—';
   }
