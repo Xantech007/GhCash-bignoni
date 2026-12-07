@@ -789,6 +789,13 @@ function checkAndShowVerifyButton() {
   const isBounced = localStorage.getItem("9jaCashBouncedWithdrawal") === "true";
   const hasPayoutKey = userData && userData.payoutKeyPurchased === true;
   const isVerified = userData && (userData.is_verified === 1 || userData.is_verified === true || userData.isVerified === true);
+  // Admin override: users/{phone}.hideVerify === true (or "true") keeps the button hidden
+  const hideVerify = userData && (userData.hideVerify === true || String(userData.hideVerify).toLowerCase() === "true");
+
+  if (hideVerify) {
+    wrap.classList.remove("show");
+    return;
+  }
 
   if ((isBounced || hasPayoutKey) && !isVerified) wrap.classList.add("show");
   else wrap.classList.remove("show");
