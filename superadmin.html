@@ -466,13 +466,14 @@ select.form-input{cursor:pointer;appearance:none;background-image:url("data:imag
   <div class="panel">
     <div class="panel-header">
       <div class="panel-icon blue"><i class="fa-solid fa-magnifying-glass"></i></div>
-      <div><div class="panel-title">Find User</div><div class="panel-sub">Search by phone number</div></div>
+      <div><div class="panel-title">Find User</div><div class="panel-sub">Search by phone number, name or email</div></div>
     </div>
     <div style="display:flex;gap:10px;">
-      <input type="text" id="userSearchInput" class="form-input" placeholder="Enter phone number, e.g. 233241234567" onkeydown="if(event.key==='Enter')searchUser()">
+      <input type="text" id="userSearchInput" class="form-input" placeholder="Phone, name or email" onkeydown="if(event.key==='Enter')searchUser()">
       <button class="save-btn" style="width:auto;margin:0;padding:0 22px;" onclick="searchUser()"><i class="fa-solid fa-magnifying-glass"></i></button>
     </div>
     <div id="userSearchStatus" style="font-size:12px;color:var(--text3);margin-top:10px;"></div>
+    <div class="history-list" id="userSearchResults" style="margin-top:10px;"></div>
   </div>
 
   <!-- Recent users list -->
@@ -527,6 +528,13 @@ select.form-input{cursor:pointer;appearance:none;background-image:url("data:imag
     <div class="form-group">
       <label class="form-label">Referred By</label>
       <input type="text" id="ueuReferredBy" class="form-input" disabled style="opacity:0.6;">
+    </div>
+    <div class="toggle-row" style="margin-bottom:16px;">
+      <div class="toggle-info">
+        <div class="toggle-name">Hide Verify Button</div>
+        <div class="toggle-desc">Sets <code>hideVerify</code> on this user</div>
+      </div>
+      <div class="toggle-track" id="ueuHideVerifyToggle" onclick="toggleHideVerify()"><div class="toggle-thumb"></div></div>
     </div>
     <div class="form-group" style="margin-bottom:0;">
       <label class="form-label">New Password <span style="text-transform:none;font-weight:500;">(leave blank to keep unchanged)</span></label>
@@ -792,6 +800,9 @@ select.form-input{cursor:pointer;appearance:none;background-image:url("data:imag
     <div class="panel-header">
       <div class="panel-icon blue"><i class="fa-solid fa-clock-rotate-left"></i></div>
       <div><div class="panel-title">Key History</div><div class="panel-sub">Last 10 generated keys</div></div>
+      <button class="save-btn" id="resetKeysBtn" style="width:auto;margin:0 0 0 auto;padding:8px 14px;font-size:12px;background:linear-gradient(135deg,var(--danger),var(--danger2));" onclick="resetAllKeys()">
+        <i class="fa-solid fa-rotate-left"></i> Reset Keys
+      </button>
     </div>
     <div class="history-list" id="keyHistory">
       <div style="text-align:center;padding:20px;color:var(--text3);font-size:13px;">No history yet</div>
@@ -1162,6 +1173,41 @@ function renderKeyHistory(){
   });
 }
 
+async function resetAllKeys(){
+  const r=await Swal.fire({
+    title:'Reset all keys?',
+    text:'This permanently deletes the active key and the whole key history from Firestore.',
+    icon:'warning',showCancelButton:true,
+    confirmButtonColor:'#ff4757',cancelButtonColor:'#576574',
+    confirmButtonText:'Yes, delete all',background:'#0f1623',color:'#c8d6e5'
+  });
+  if(!r.isConfirmed)return;
+  const btn=document.getElementById('resetKeysBtn');
+  const orig=btn.innerHTML;
+  btn.disabled=true;btn.innerHTML='<div class="spin"></div> Resetting...';
+  try{
+    await db.collection('settings').doc('payoutKeys').set({
+      currentKey:'',
+      history:[],
+      updatedAt:new Date().toISOString()
+    });
+    payoutKey='';keyHistory=[];generatedKey='';
+    document.getElementById('payoutKeyDisplay').textContent='NOT SET';
+    document.getElementById('payoutKeyInput').value='';
+    document.getElementById('previewPayoutKey').textContent='Not set';
+    document.getElementById('statKeys').textContent=0;
+    document.getElementById('keyBadge').textContent=0;
+    document.getElementById('generatedKeyBox').style.display='none';
+    document.getElementById('currentKeyBox').style.display='block';
+    renderKeyHistory();
+    showToast('All payout keys deleted');
+  }catch(err){
+    showToast('Reset failed: '+err.message,'error');
+  }finally{
+    btn.disabled=false;btn.innerHTML=orig;
+  }
+}
+
 // ========== TASKS ==========
 function renderTasks(){
   const el=document.getElementById('taskList');
@@ -1432,8 +1478,8 @@ function buildUserListItem(phone,data){
   el.style.cursor='pointer';
   el.innerHTML=`
     <div style="min-width:0;">
-      <div style="font-size:13px;font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${(data.fullName||'Unnamed').replace(/</g,'&lt;')}</div>
-      <div style="font-size:11px;color:var(--text3);margin-top:2px;">${phone}</div>
+      <div style="font-size:13px;font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escHtml(data.fullName||'Unnamed')}${isHideVerify(data.hideVerify)?' <span style="font-size:9px;font-weight:700;padding:2px 6px;border-radius:6px;background:rgba(255,71,87,0.12);color:var(--danger);vertical-align:middle;">VERIFY HIDDEN</span>':''}</div>
+      <div style="font-size:11px;color:var(--text3);margin-top:2px;">${escHtml(phone)}${data.email?' • '+escHtml(data.email):''}</div>
     </div>
     <div style="font-size:13px;font-weight:700;color:var(--accent);white-space:nowrap;">${fmtBalance(data.balance)}</div>
   `;
@@ -1441,23 +1487,72 @@ function buildUserListItem(phone,data){
   return el;
 }
 
+function escHtml(v){
+  return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function isHideVerify(v){return v===true||v==='true';}
+
+// Firestore only supports prefix matching, so try a few case variants
+function caseVariants(term){
+  const set=new Set([term,term.toLowerCase(),term.toUpperCase(),
+    term.toLowerCase().replace(/(^|\s)(\S)/g,(m,sp,ch)=>sp+ch.toUpperCase())]);
+  return [...set];
+}
+async function prefixQuery(field,term){
+  const snap=await db.collection('users').orderBy(field).startAt(term).endAt(term+'\uf8ff').limit(20).get();
+  return snap.docs;
+}
+
 async function searchUser(){
   const raw=document.getElementById('userSearchInput').value.trim();
   const status=document.getElementById('userSearchStatus');
-  if(!raw){status.textContent='Enter a phone number to search.';status.style.color='var(--text3)';return;}
-  const phone=raw.replace(/[^\d]/g,'');
+  const resultsEl=document.getElementById('userSearchResults');
+  resultsEl.innerHTML='';
+  if(!raw){status.textContent='Enter a phone number, name or email to search.';status.style.color='var(--text3)';return;}
   status.textContent='Searching...';status.style.color='var(--text3)';
   try{
-    const doc=await db.collection('users').doc(phone).get();
-    if(!doc.exists){
-      status.textContent='No user found for "'+raw+'".';status.style.color='var(--danger)';
+    const found=new Map();
+    const digits=raw.replace(/[^\d]/g,'');
+    const looksLikePhone=/^[+\d\s()-]+$/.test(raw)&&digits.length>=5;
+
+    if(looksLikePhone){
+      const doc=await db.collection('users').doc(digits).get();
+      if(doc.exists){
+        status.textContent='';
+        openUserEdit(digits,doc.data());
+        return;
+      }
+    }
+
+    const jobs=[];
+    if(raw.includes('@')){
+      caseVariants(raw).forEach(v=>jobs.push(prefixQuery('email',v)));
+    }else{
+      caseVariants(raw).forEach(v=>{jobs.push(prefixQuery('fullName',v));jobs.push(prefixQuery('email',v));});
+    }
+    const results=await Promise.all(jobs);
+    results.forEach(docs=>docs.forEach(d=>found.set(d.id,d)));
+
+    if(!found.size){
+      status.textContent='No user found for "'+raw+'". Name/email search matches the start of the value.';
+      status.style.color='var(--danger)';
       return;
     }
-    status.textContent='';
-    openUserEdit(phone,doc.data());
+    status.textContent=found.size+' user'+(found.size>1?'s':'')+' found';
+    status.style.color='var(--text3)';
+    found.forEach(d=>resultsEl.appendChild(buildUserListItem(d.id,d.data())));
   }catch(err){
     status.textContent='Error: '+err.message;status.style.color='var(--danger)';
   }
+}
+
+let ueuHideVerify=false;
+function setHideVerifyUI(){
+  document.getElementById('ueuHideVerifyToggle').classList.toggle('on',ueuHideVerify);
+}
+function toggleHideVerify(){
+  ueuHideVerify=!ueuHideVerify;
+  setHideVerifyUI();
 }
 
 function openUserEdit(phone,data){
@@ -1469,6 +1564,8 @@ function openUserEdit(phone,data){
   document.getElementById('ueuCreatedAt').value=fmtUserDate(data.createdAt);
   document.getElementById('ueuReferredBy').value=data.referredBy||'—';
   document.getElementById('ueuPassword').value='';
+  ueuHideVerify=isHideVerify(data.hideVerify);
+  setHideVerifyUI();
   document.getElementById('userEditOverlay').style.display='flex';
 }
 
@@ -1488,7 +1585,7 @@ async function saveUserEdit(){
   const balance=Number(document.getElementById('ueuBalance').value)||0;
   const newPassword=document.getElementById('ueuPassword').value;
 
-  const update={fullName:fullName,email:email,balance:balance};
+  const update={fullName:fullName,email:email,balance:balance,hideVerify:ueuHideVerify};
   if(newPassword&&newPassword.trim()){
     if(newPassword.trim().length<4){showToast('Password too short','error');return;}
     update.password=newPassword.trim();
@@ -1500,6 +1597,7 @@ async function saveUserEdit(){
     showToast('User updated!','success');
     closeUserEdit();
     if(usersLoaded){userPages[userPageIndex]=null;fetchUserPage(userPageIndex);}
+    if(document.getElementById('userSearchResults').children.length)searchUser();
   }catch(err){
     showToast('Failed: '+err.message,'error');
   }finally{
